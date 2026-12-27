@@ -1,0 +1,53 @@
+name: Build Husk IPA
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - "src/app/**"
+      - "scripts/**"
+      - "patches/**"
+      - ".github/workflows/build-ipa.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  build-ipa:
+    runs-on: macos-15
+    timeout-minutes: 360
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          submodules: recursive
+
+      - name: Select Xcode
+        uses: maxim-lobanov/setup-xcode@v1
+        with:
+          xcode-version: latest-stable
+
+      - name: Install build tools
+        run: |
+          brew update
+          brew install autoconf automake cmake gettext libtool meson ninja pkg-config xcodegen nasm yasm rust
+
+      - name: Install Rust iOS target
+        run: rustup target add aarch64-apple-ios
+
+      - name: Build Husk (PS4 runtime intentionally excluded)
+        env:
+          HUSK_KERNARIUM: "0"
+          JOBS: "3"
+        run: |
+          chmod +x scripts/*.sh
+          ./scripts/ci_build.sh "$GITHUB_WORKSPACE/build/Husk.ipa"
+
+      - name: Upload IPA
+        uses: actions/upload-artifact@v4
+        with:
+          name: Husk-fixed-IPA
+          path: build/Husk.ipa
+          if-no-files-found: error
+          retention-days: 14
